@@ -953,7 +953,7 @@ public sealed partial class GamepadSessionIsolation : BackgroundService
 
         // Una interfaz ya en WinUSB no tiene teclado debajo y FindTargets no la devuelve:
         // las capturadas siguen queriéndose mientras su mando siga asignado.
-        var want = ports.SelectMany(Seats.UsbCapture.FindTargets)
+        var want = ports.SelectMany(p => Seats.UsbCapture.FindTargets(p))
                         .Concat(_sideInputs.Where(n => DeviceTopology.UsbPortOf(n) is { } p && ports.Contains(p)))
                         .ToHashSet(StringComparer.OrdinalIgnoreCase);
 

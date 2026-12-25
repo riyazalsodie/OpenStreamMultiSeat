@@ -1012,6 +1012,37 @@ float4 ps_main(PS_IN input) : SV_TARGET {
                 srcRow.CopyTo(_bgraPixels.AsSpan(y * rowBytes, rowBytes));
             }
         }
+        else if (type == 4 /*MaskedColor*/)
+        {
+            // 32 bpp ARGB with the mask in the alpha byte: 0 replaces the screen pixel,
+            // 0xFF XORs RGB with it. RDP sessions (FreeRDP) deliver the standard arrow as
+            // masked color; without this branch the pixels stayed all zero (transparent)
+            // and the seat showed no mouse cursor. Approximate the XOR pixels as opaque
+            // black, which keeps the usual white fill + black outline arrow visible.
+            int rowBytes = _width * 4;
+            for (int y = 0; y < _height; y++)
+            {
+                var srcRow = shapeBytes.Slice(y * pitch, rowBytes);
+                for (int x = 0; x < _width; x++)
+                {
+                    int px = y * rowBytes + x * 4;
+                    if (srcRow[x * 4 + 3] == 0xFF)
+                    {
+                        _bgraPixels[px] = 0;
+                        _bgraPixels[px + 1] = 0;
+                        _bgraPixels[px + 2] = 0;
+                        _bgraPixels[px + 3] = 255;
+                    }
+                    else
+                    {
+                        _bgraPixels[px] = srcRow[x * 4];
+                        _bgraPixels[px + 1] = srcRow[x * 4 + 1];
+                        _bgraPixels[px + 2] = srcRow[x * 4 + 2];
+                        _bgraPixels[px + 3] = 255;
+                    }
+                }
+            }
+        }
         else if (type == 1 /*Monochrome*/)
         {
             int andMaskOffset = 0;
@@ -1077,8 +1108,61 @@ float4 ps_main(PS_IN input) : SV_TARGET {
         _cursorSrv = _dev.CreateShaderResourceView(_cursorTex);
     }
 
+    /// <summary>Standard white arrow with black outline, used until the session sends its own shape
+    /// (some RDP/FreeRDP sessions never report a pointer shape through Desktop Duplication).</summary>
+    public void EnsureDefaultArrow()
+    {
+        lock (_shapeLock)
+        {
+            if (_bgraPixels is not null || _shapeDirty) return;
+            string[] rows =
+            [
+                "X...........",
+                "XX..........",
+                "XWX.........",
+                "XWWX........",
+                "XWWWX.......",
+                "XWWWWX......",
+                "XWWWWWX.....",
+                "XWWWWWWX....",
+                "XWWWWWWWX...",
+                "XWWWWWWWWX..",
+                "XWWWWWWWWWX.",
+                "XWWWWWWWWWWX",
+                "XWWWWWXXXXXX",
+                "XWWXWWX.....",
+                "XWX.XWWX....",
+                "XX..XWWX....",
+                "X....XWWX...",
+                ".....XWWX...",
+                "......XX....",
+            ];
+            _width = 12;
+            _height = rows.Length;
+            _hotX = 0;
+            _hotY = 0;
+            _bgraPixels = new byte[_width * _height * 4];
+            for (int y = 0; y < _height; y++)
+            {
+                for (int x = 0; x < _width && x < rows[y].Length; x++)
+                {
+                    char c = rows[y][x];
+                    if (c == '.') continue;
+                    int px = (y * _width + x) * 4;
+                    byte v = c == 'W' ? (byte)255 : (byte)0;
+                    _bgraPixels[px] = v;
+                    _bgraPixels[px + 1] = v;
+                    _bgraPixels[px + 2] = v;
+                    _bgraPixels[px + 3] = 255;
+                }
+            }
+            _shapeDirty = true;
+        }
+    }
+
     public unsafe void DrawCursor(ID3D11Texture2D backBuffer, int curX, int curY, bool visible)
     {
+        EnsureDefaultArrow();
         lock (_shapeLock)
         {
             if (_shapeDirty && _bgraPixels is not null && _width > 0 && _height > 0) UploadShape();

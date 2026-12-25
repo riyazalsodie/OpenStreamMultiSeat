@@ -185,9 +185,11 @@ internal static class SeatInputRouter
         bool isMouse = hdr.dwType == Native.RIM_TYPEMOUSE;
         if (!isMouse && hdr.dwType != Native.RIM_TYPEKEYBOARD) return;
 
-        if (!_byPort.TryGetValue(PortOf(hdr.hDevice), out var route))
+        string port = PortOf(hdr.hDevice);
+        if (!_byPort.TryGetValue(port, out var route) || !Claims(route, port, isMouse))
         {
-            // Periférico de la consola: devolverle el cursor.
+            // Periférico de la consola (o el otro tipo de un receptor combinado cuyo teclado o
+            // ratón sí es del puesto): devolverle el cursor.
             Release();
             return;
         }
@@ -219,6 +221,12 @@ internal static class SeatInputRouter
         try { route.Channel.Send(SeatMsg.Input, MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref ev, 1))); }
         catch { /* el puesto se está cerrando */ }
     }
+
+    /// <summary>Teclado y ratón de un mismo receptor comparten puerto USB: solo se enruta al puesto
+    /// el tipo de periférico que el puesto tiene asignado; el otro es de la consola.</summary>
+    private static bool Claims(Route route, string port, bool isMouse) =>
+        route.Devices.Any(d => d.UsbPort.Equals(port, StringComparison.OrdinalIgnoreCase) &&
+            (isMouse ? d.Kind == SeatDeviceKind.Mouse : d.Kind == SeatDeviceKind.Keyboard));
 
     private static string PortOf(IntPtr hDevice)
     {

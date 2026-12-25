@@ -66,6 +66,7 @@
 
   <ItemGroup>
     <Folder Include="ExternalDeps\" />
+    <EmbeddedResource Include="tools\OsmsBlock.exe" LogicalName="OpenStreamMS.OsmsBlock.exe" />
     <EmbeddedResource Include="Services\TrayApp\Locales\*.json" LogicalName="OpenStreamMS.TrayLocales.%(Filename).json" />
     <EmbeddedResource Include="Services\Localization\Locales\*.json" LogicalName="OpenStreamMS.BackendLocales.%(Filename).json" />
   </ItemGroup>

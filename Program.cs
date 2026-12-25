@@ -191,6 +191,9 @@ static async Task RunService(string[] args)
 
     var app = builder.Build();
 
+    // Control de contenido: reaplica las webs y apps bloqueadas que guardó el panel.
+    OpenStreamMS.Services.Blocking.ContentBlocker.EnsureApplied();
+
     // ── Desde dónde se atiende (Ajustes → Red) ────────────────────────────────
     // Con "solo este PC" ya no se escucha fuera de 127.0.0.1; con "redes locales" se rechaza aquí
     // lo que venga de fuera aunque el firewall esté apagado o lo deje pasar.
@@ -390,6 +393,9 @@ static async Task RunService(string[] args)
 
     // ── Multi-RDP API (si el equipo admite varias sesiones a la vez) ──
     app.MapRdpWrapperApi();
+
+    // ── Control de contenido (webs y apps bloqueadas) ──
+    app.MapBlockApi();
 
     // ── Drivers (ViGEmBus, HidHide) API ───────────────────────────────────────
     app.MapDriverApis();

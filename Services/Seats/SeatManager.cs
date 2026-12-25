@@ -663,7 +663,7 @@ public sealed partial class SeatManager(StreamSessionService sessions) : Backgro
     private void CaptureInputDevices(Seat seat, ActiveSeatSession active)
     {
         var nodes = seat.Devices.Where(d => d.Kind is SeatDeviceKind.Mouse or SeatDeviceKind.Keyboard)
-                                .SelectMany(d => UsbCapture.FindTargets(d.UsbPort))
+                                .SelectMany(d => UsbCapture.FindTargets(d.UsbPort, d.Kind))
                                 .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (nodes.Count == 0) return;
 

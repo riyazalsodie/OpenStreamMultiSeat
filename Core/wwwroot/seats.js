@@ -341,16 +341,21 @@ function switchTab(tab) {
   document.getElementById('tab-sessions').classList.toggle('active', tab === 'sessions');
   document.getElementById('tab-seats').classList.toggle('active', tab === 'seats');
   document.getElementById('tab-extensions').classList.toggle('active', tab === 'extensions');
+  const ctrlTab = document.getElementById('tab-control');
+  if (ctrlTab) ctrlTab.classList.toggle('active', tab === 'control');
   document.querySelectorAll('.tabs .tab[data-ext]').forEach(b => b.classList.toggle('active', b.dataset.ext === extId));
   document.getElementById('view-sessions').classList.toggle('hidden', tab !== 'sessions');
   document.getElementById('view-seats').classList.toggle('hidden', tab !== 'seats');
   document.getElementById('view-extensions').classList.toggle('hidden', tab !== 'extensions');
   document.getElementById('view-ext').classList.toggle('hidden', !extId);
+  const ctrlView = document.getElementById('view-control');
+  if (ctrlView) ctrlView.classList.toggle('hidden', tab !== 'control');
   // La pestaña va en la URL para que recargar o compartir el enlace no la pierda.
   history.replaceState(null, '', tab === 'sessions' ? location.pathname + location.search : `#${tab}`);
   moveTabIndicator();
   if (tab === 'extensions') enterExtensionsTab(); else leaveExtensionsTab();
   if (extId) showExtensionPanel(extId);
+  if (tab === 'control' && typeof loadControl === 'function') loadControl();
   if (tab === 'seats') {
     loadSeats();
     loadMonitorMap();
@@ -364,7 +369,7 @@ function switchTab(tab) {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
-  if (!await I18n.ready) return; if (location.hash === '#seats') switchTab('seats'); });
+  if (!await I18n.ready) return; if (location.hash === '#seats') switchTab('seats'); else if (location.hash === '#control') switchTab('control'); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && seatTimer) loadSeats(); });
 
 async function loadSeats() {

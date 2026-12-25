@@ -99,6 +99,7 @@
       <button class="tab active" id="tab-sessions" onclick="switchTab('sessions')" data-i18n="tab.sessions">Sesiones</button>
       <button class="tab" id="tab-seats" onclick="switchTab('seats')" data-i18n="tab.seats">Puestos</button>
       <button class="tab" id="tab-extensions" onclick="switchTab('extensions')"><span data-i18n="tab.extensions">Extensiones</span><span class="tab-count hidden" id="ext-updates-badge"></span></button>
+      <button class="tab" id="tab-control" onclick="switchTab('control')">Control</button>
     </div>
 
     <!-- Vista: Sesiones -->
@@ -133,6 +134,63 @@
       <div class="hw-pool hidden" id="seat-hw-pool"></div>
       <div class="sessions-grid" id="seats-grid">
         <div class="empty-state"><p data-i18n="empty.loading">Cargando…</p></div>
+      </div>
+    </section>
+
+    <!-- Vista: Control (webs y apps bloqueadas en este PC) -->
+    <section id="view-control" class="hidden">
+      <div class="ctrl-wrap" id="ctrl-root">
+        <div class="ctrl-top">
+          <div>
+            <h2 class="ctrl-title">Control</h2>
+            <p class="ctrl-lead">Block websites and applications on this PC. Changes apply immediately to every Windows session — the main desktop and all seats.</p>
+          </div>
+          <button class="btn btn-ghost btn-sm" type="button" onclick="loadControl()">Refresh</button>
+        </div>
+        <div class="ctrl-grid">
+          <section class="ctrl-card">
+            <div class="ctrl-card-head">
+              <span class="ctrl-ico ctrl-ico-blue" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+              </span>
+              <div>
+                <h3>Block websites</h3>
+                <p>Adds the domains to the Windows hosts file, so browsers can't open them on this PC. Each entry blocks both <code>domain</code> and <code>www.domain</code>.</p>
+              </div>
+            </div>
+            <label class="ctrl-switch">
+              <input type="checkbox" id="ctrl-enabled" onchange="ctrlToggleEnabled(this.checked)">
+              <span class="ctrl-switch-ui" aria-hidden="true"></span>
+              <span class="ctrl-switch-copy"><strong>Website blocking enabled</strong><small>Turn off to pause all website blocks without deleting the list.</small></span>
+            </label>
+            <form class="ctrl-form" onsubmit="ctrlAddSite(event)">
+              <input id="ctrl-site-input" type="text" autocomplete="off" spellcheck="false" placeholder="facebook.com or https://youtube.com/watch?v=…" aria-label="Website to block">
+              <button class="btn btn-primary btn-sm" type="submit">Block website</button>
+            </form>
+            <div class="ctrl-error hidden" id="ctrl-sites-error" role="alert"></div>
+            <div class="ctrl-list" id="ctrl-sites-list"></div>
+            <p class="ctrl-note" id="ctrl-hosts-note"></p>
+          </section>
+          <section class="ctrl-card">
+            <div class="ctrl-card-head">
+              <span class="ctrl-ico ctrl-ico-red" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg>
+              </span>
+              <div>
+                <h3>Block apps</h3>
+                <p>Stops the listed programs from starting (Start menu, desktop, Win+R, shortcuts). Launching one shows a short "Blocked by OpenStreamMS" notice instead.</p>
+              </div>
+            </div>
+            <form class="ctrl-form" onsubmit="ctrlAddApp(event)">
+              <input id="ctrl-app-input" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. chrome.exe" aria-label="Application to block">
+              <button class="btn btn-primary btn-sm" type="submit">Block app</button>
+            </form>
+            <div class="ctrl-presets" id="ctrl-app-presets"></div>
+            <div class="ctrl-error hidden" id="ctrl-apps-error" role="alert"></div>
+            <div class="ctrl-list" id="ctrl-apps-list"></div>
+            <p class="ctrl-note">Blocking works by executable name (all copies of <code>chrome.exe</code>). No reboot needed. Core Windows processes can't be blocked.</p>
+          </section>
+        </div>
       </div>
     </section>
 
@@ -1274,6 +1332,7 @@
 <script src="/app.js"></script>
 <script src="/insights.js"></script>
 <script src="/seats.js"></script>
+<script src="/control.js"></script>
 <script src="/composites.js"></script>
 <script src="/extensions.js"></script>
 <script src="/guide.js"></script>

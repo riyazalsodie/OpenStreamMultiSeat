@@ -709,7 +709,9 @@ public static class SeatAgent
                 Volatile.Write(ref _pollerOkTick, now);
                 if (_riddMode) continue;   // el cursor va en la imagen de RemoteIdd
                 x -= offX; y -= offY;
-                bool visible = _ddaVisible;
+                // Some RDP sessions (FreeRDP) report the pointer as not visible to Desktop Duplication
+                // even on the normal desktop; while the input desktop is reachable the cursor must be drawn.
+                bool visible = true;
                 if (x == lastX && y == lastY && visible == lastVisible) continue;
                 bool hiddenMove = !visible && !lastVisible;   // juego con el cursor oculto: no hay nada que pintar
                 lastX = x; lastY = y; lastVisible = visible;

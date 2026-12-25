@@ -48,7 +48,7 @@ internal static class UsbCapture
     /// las interfaces (<c>&amp;MI_xx</c>) de un compuesto que tienen un ratón o teclado debajo.
     /// Así una interfaz de un teclado gaming que no es de entrada (RGB, audio…) no se toca.
     /// </summary>
-    public static List<string> FindTargets(string usbPort)
+    public static List<string> FindTargets(string usbPort, SeatDeviceKind? kind = null)
     {
         var device = GamepadSessionIsolation.Cm.DeviceIds("USB")
             .FirstOrDefault(id => !id.Contains("&MI_", StringComparison.OrdinalIgnoreCase)
@@ -58,13 +58,18 @@ internal static class UsbCapture
         var children = GamepadSessionIsolation.Cm.Children(device);
         var interfaces = children.Where(c => c.Contains("&MI_", StringComparison.OrdinalIgnoreCase)).ToList();
         var candidates = interfaces.Count > 0 ? interfaces : [device];
-        return candidates.Where(HasInputCollection).ToList();
+        return candidates.Where(c => HasInputCollection(c, kind)).ToList();
     }
 
-    private static bool HasInputCollection(string node) =>
+    // Cuando el puesto pide solo teclado o solo ratón, en un receptor combinado (teclado + ratón
+    // bajo el mismo puerto USB) se captura únicamente la interfaz de ese tipo: la otra sigue en
+    // la consola con su driver HID normal.
+    private static bool HasInputCollection(string node, SeatDeviceKind? kind = null) =>
         GamepadSessionIsolation.Cm.Children(node).Any(c =>
             GamepadSessionIsolation.Cm.ClassGuidOf(c) is { } g &&
-            (g.Equals(MouseClass, StringComparison.OrdinalIgnoreCase) || g.Equals(KeyboardClass, StringComparison.OrdinalIgnoreCase)));
+            (kind == SeatDeviceKind.Mouse ? g.Equals(MouseClass, StringComparison.OrdinalIgnoreCase)
+             : kind == SeatDeviceKind.Keyboard ? g.Equals(KeyboardClass, StringComparison.OrdinalIgnoreCase)
+             : g.Equals(MouseClass, StringComparison.OrdinalIgnoreCase) || g.Equals(KeyboardClass, StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>El nodo está en WinUSB por un puesto o un mando asignado en esta ejecución.</summary>
     public static bool IsCaptured(string instanceId)
