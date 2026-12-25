@@ -4,44 +4,70 @@ Based on the OpenStreamMS **v2.4.2** release (`84dc513`) with the customizations
 MIT-licensed, same as upstream. The `upstream` remote points to `OpenstreamCo/OpenStreamMultiSeat`
 so newer releases can be merged later.
 
-## 1. Control tab — block websites and apps on this PC
+## 1. Control tab — block websites and apps on the seats (main PC unaffected) or on the whole PC
 
 New tab **Control** in the dashboard (right after *Extensions*), backed by `/api/block/*`.
+A scope selector at the top chooses where the rules apply:
+
+- **Seats only** (default) — only the OpenStreamMS seats. The main desktop keeps working normally.
+- **Whole PC** — the main desktop and every seat.
 
 ### Block websites
-- Adds the domains to the Windows hosts file (`C:\Windows\System32\drivers\etc\hosts`) inside a
-  managed section:
+- **Seats only** (default): the service serves a PAC script at `http://127.0.0.1:<ApiPort>/proxy.pac`
+  (public, no login) and sets `AutoConfigURL` in the HKCU of each seat's Windows account
+  (`osms-…` isolated users, or the session user of non-isolated seats) to
+  `http://127.0.0.1:<ApiPort>/proxy.pac?osms=1&v=…`. The PAC sends blocked domains (and all
+  their subdomains) to a small local proxy (`127.0.0.1:49555`) that answers `403 Forbidden`
+  with a "This website is blocked" page. Seat browsers (Chrome, Brave, Edge, Firefox using the
+  system proxy) pick up the change even while running; the main PC is not touched at all.
+  The Windows hosts file stays clean. Seat users are re-synced every 5 s, so rules added before
+  the seat logs in are applied as soon as its registry hive is loaded.
+- **Whole PC**: writes a managed section in `C:\Windows\System32\drivers\etc\hosts`:
   ```
   # >>> OpenStreamMS site blocklist (managed) >>>
   0.0.0.0 example.com
   0.0.0.0 www.example.com
   # <<< OpenStreamMS site blocklist (managed) <<<
   ```
+  and flushes the DNS cache.
 - Accepts a bare domain or a full URL (`https://www.youtube.com/watch?v=…` → `youtube.com`);
-  always blocks both the apex and `www.` host. DNS cache is flushed after every change.
-- Master switch to pause/resume blocking without deleting the list.
-- Applies to the whole PC (main desktop and every seat) through the system resolver.
-  (Browsers with their own Secure DNS / DoH server may bypass the hosts file.)
+  everything is normalized to the apex domain. A master switch pauses/resumes blocking without
+  deleting the list.
+- Limitations of seats-only website blocking: it relies on the Windows system proxy (PAC), so
+  apps that ignore the system proxy (some games and CLI tools) may still reach the sites. Hosts
+  files cannot be scoped per Windows session, hence the PAC approach.
 
 ### Block apps
-- Blocks programs by executable name (`chrome.exe`, `msedge.exe`, `discord.exe`, …) so they
-  cannot start from the Start menu, desktop, Win+R, shortcuts or another program.
-- Implemented with `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\<exe>`
-  → `Debugger = C:\ProgramData\OpenStreamMS\OsmsBlock.exe`.
+- Blocks programs by executable name (`brave.exe`, `chrome.exe`, `discord.exe`, …).
+- **Seats only** (default): **no IFEO registry keys are written**; the main desktop launches the
+  program normally. Each seat's `SeatAgent` runs a lightweight watcher thread inside its own
+  Windows session (as SYSTEM) that polls the blocked list and closes any matching process in
+  that session (with its process tree, typically within ~120 ms), then shows the short
+  "Blocked by OpenStreamMS" notice (`OsmsBlock.exe --notify brave.exe`, 3.5 s topmost dialog on
+  the seat). The service also closes matching processes in non-console sessions immediately
+  when the list or scope changes and every 5 s.
+- **Whole PC**: uses `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\<exe>`
+  with `Debugger = C:\ProgramData\OpenStreamMS\OsmsBlock.exe` (the notice-only stub). The target
+  never starts; it works from Start menu, desktop, Win+R, shortcuts or another program. Switching
+  back to *Seats only* removes every IFEO key that points to our stub.
 - `OsmsBlock.exe` (4.6 KB stub in `tools/`, compiled with the .NET Framework `csc`, embedded in
-  `OpenStreamMS.dll`) shows a short "Blocked by OpenStreamMS" notice and exits.
-- Unblocking removes the IFEO value/key. Core Windows processes (explorer, winlogon, …) are
-  rejected. State is persisted in `C:\ProgramData\OpenStreamMS\block-state.json` and re-applied
-  when the service starts.
+  `OpenStreamMS.dll` and extracted to `C:\ProgramData\OpenStreamMS\OsmsBlock.exe`) only shows the
+  notice and exits after 3.5 s.
+- Core Windows processes (explorer, winlogon, …) are rejected. State is persisted in
+  `C:\ProgramData\OpenStreamMS\block-state.json`, and re-applied when the service starts.
 
-**Files:** `Services/Blocking/ContentBlocker.cs`, `Core/Api/BlockEndpoints.cs`, `Tools/OsmsBlock.cs` (+ `.exe`),
-`Core/wwwroot/control.js`, plus small hooks in `Program.cs`, `Core/wwwroot/index.html`,
-`Core/wwwroot/seats.js`, `Core/wwwroot/style.css`, `OpenStreamMS.csproj`.
+**Files:** `Services/Blocking/ContentBlocker.cs`, `Core/Api/BlockEndpoints.cs`,
+`tools/OsmsBlock.cs` (+ `.exe`), `Services/Seats/SeatAgent.cs` (block watcher),
+`Core/wwwroot/control.js`, plus small hooks in `Program.cs` (`/proxy.pac` public path,
+`MapBlockApi`), `Core/wwwroot/index.html`, `Core/wwwroot/seats.js`, `Core/wwwroot/style.css`,
+`OpenStreamMS.csproj`.
 
 **API:**
-- `GET /api/block/status` → `{ sitesEnabled, domains, apps, hostsPath, blockerPath }`
+- `GET /api/block/status` → `{ sitesEnabled, scope, domains, apps, seatUsers, hostsPath, blockerPath, pacUrl }`
 - `PUT /api/block/sites` `{ enabled, domains: [...] }`
 - `PUT /api/block/apps` `{ apps: [...] }`
+- `PUT /api/block/scope` `{ scope: "seats" | "all" }`
+- `GET /proxy.pac` (public) → PAC script used by seat browsers
 
 ## 2. Seat mouse cursor fix (RDP / FreeRDP seats)
 - `Services/Seats/SeatHost.cs`: `CursorRenderer` now handles

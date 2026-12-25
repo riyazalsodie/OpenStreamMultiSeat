@@ -1,8 +1,10 @@
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
 using OpenStreamMS.Core.Helpers;
+using OpenStreamMS.Services.Blocking;
 using System.Buffers.Binary;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
@@ -81,6 +83,9 @@ public static class SeatAgent
 
         using (channel)
         {
+            // Vigilante de apps bloqueadas solo en este puesto (la consola no se toca).
+            StartBlockWatcher();
+
             // 1. Enumerar adaptadores y salidas para encontrar la pantalla de la sesión
             using var factory = DXGI.CreateDXGIFactory1<IDXGIFactory2>();
             IDXGIAdapter1? adapter = null;
@@ -295,6 +300,82 @@ public static class SeatAgent
             Logger.Log("[SeatAgent] Agente finalizado limpiamente.");
             return 0;
         }
+    }
+
+    // ── Vigilante de apps bloqueadas (modo solo puestos) ──────────────────────
+    // En modo "all" el bloqueo lo hace IFEO antes de que la app arranque; en modo "seats" no se
+    // toca IFEO (la consola sigue lanzando la app con normalidad) y es este hilo, dentro de la
+    // sesión del puesto, el que cierra cualquier copia de una app bloqueada y muestra el aviso.
+    private static void StartBlockWatcher()
+    {
+        var t = new Thread(BlockWatcherLoop)
+        {
+            IsBackground = true,
+            Name = "SeatAgent_BlockWatcher",
+            Priority = ThreadPriority.BelowNormal,
+        };
+        t.Start();
+    }
+
+    private static void BlockWatcherLoop()
+    {
+        int sessionId = Process.GetCurrentProcess().SessionId;
+        while (!_stopping)
+        {
+            int killed = 0;
+            int appCount = 0;
+            string? notify = null;
+            try
+            {
+                var apps = ContentBlocker.CurrentState().AppList;
+                appCount = apps.Count;
+                foreach (var app in apps)
+                {
+                    string procName = Path.GetFileNameWithoutExtension(app);
+                    if (string.IsNullOrEmpty(procName)) continue;
+                    Process[] procs;
+                    try { procs = Process.GetProcessesByName(procName); }
+                    catch { continue; }
+                    foreach (var p in procs)
+                    {
+                        try
+                        {
+                            if (p.SessionId != sessionId) continue;
+                            if (string.Equals(p.ProcessName, "OpenStreamMS", StringComparison.OrdinalIgnoreCase) ||
+                                string.Equals(p.ProcessName, "OsmsBlock", StringComparison.OrdinalIgnoreCase)) continue;
+                            Logger.Log($"[SeatAgent] Cerrando app bloqueada '{app}' (pid={p.Id}) en la sesión {sessionId}.");
+                            p.Kill(entireProcessTree: true);
+                            killed++;
+                            notify = app;
+                        }
+                        catch { }
+                        finally { p.Dispose(); }
+                    }
+                }
+            }
+            catch { }
+
+            if (killed > 0 && notify is not null) ShowSeatBlockedNotice(notify);
+            Thread.Sleep(appCount > 0 ? 120 : 400);
+        }
+    }
+
+    private static void ShowSeatBlockedNotice(string app)
+    {
+        try
+        {
+            string stub = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+                "OpenStreamMS", "OsmsBlock.exe");
+            if (!File.Exists(stub)) return;
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = stub,
+                Arguments = "--notify \"" + app + "\"",
+                UseShellExecute = false,
+            });
+        }
+        catch { }
     }
 
     /// <summary>

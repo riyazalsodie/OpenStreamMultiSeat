@@ -143,10 +143,15 @@
         <div class="ctrl-top">
           <div>
             <h2 class="ctrl-title">Control</h2>
-            <p class="ctrl-lead">Block websites and applications on this PC. Changes apply immediately to every Windows session — the main desktop and all seats.</p>
+            <p class="ctrl-lead">Block websites and applications. Choose whether the rules apply only to the OpenStreamMS seats (main PC unaffected) or to the whole PC. Changes apply immediately, no reboot needed.</p>
           </div>
           <button class="btn btn-ghost btn-sm" type="button" onclick="loadControl()">Refresh</button>
         </div>
+        <div class="ctrl-scope" role="group" aria-label="Where blocking applies">
+          <button type="button" class="ctrl-scope-btn" id="ctrl-scope-seats" onclick="ctrlSetScope('seats')" aria-pressed="true"><span>Seats only</span><small>main PC unaffected</small></button>
+          <button type="button" class="ctrl-scope-btn" id="ctrl-scope-all" onclick="ctrlSetScope('all')" aria-pressed="false"><span>Whole PC</span><small>main PC + seats</small></button>
+        </div>
+        <p class="ctrl-scope-status" id="ctrl-scope-status"></p>
         <div class="ctrl-grid">
           <section class="ctrl-card">
             <div class="ctrl-card-head">
@@ -155,7 +160,7 @@
               </span>
               <div>
                 <h3>Block websites</h3>
-                <p>Adds the domains to the Windows hosts file, so browsers can't open them on this PC. Each entry blocks both <code>domain</code> and <code>www.domain</code>.</p>
+                <p>Blocks the domains in seat browsers, or on the whole PC. Each entry covers the site and all of its subdomains (<code>domain</code>, <code>www.domain</code>, <code>sub.domain</code>).</p>
               </div>
             </div>
             <label class="ctrl-switch">
@@ -178,7 +183,7 @@
               </span>
               <div>
                 <h3>Block apps</h3>
-                <p>Stops the listed programs from starting (Start menu, desktop, Win+R, shortcuts). Launching one shows a short "Blocked by OpenStreamMS" notice instead.</p>
+                <p>Stops the listed programs from starting (Start menu, desktop, Win+R, shortcuts, another app). Launching one in a blocked place shows a short "Blocked by OpenStreamMS" notice instead, and copies already open there are closed.</p>
               </div>
             </div>
             <form class="ctrl-form" onsubmit="ctrlAddApp(event)">
@@ -188,7 +193,7 @@
             <div class="ctrl-presets" id="ctrl-app-presets"></div>
             <div class="ctrl-error hidden" id="ctrl-apps-error" role="alert"></div>
             <div class="ctrl-list" id="ctrl-apps-list"></div>
-            <p class="ctrl-note">Blocking works by executable name (all copies of <code>chrome.exe</code>). No reboot needed. Core Windows processes can't be blocked.</p>
+            <p class="ctrl-note" id="ctrl-apps-note">Blocking works by executable name (all copies of <code>chrome.exe</code>). No reboot needed. Core Windows processes can't be blocked.</p>
           </section>
         </div>
       </div>

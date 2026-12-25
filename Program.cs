@@ -480,7 +480,7 @@ static void RunHud()
 // /ext/…: pestañas de extensiones. No usan la cookie (el iframe está aislado); las protege
 // un token aleatorio en la ruta que solo da el panel autenticado (ExtensionManager.ResolvePanelFile).
 static bool IsPublicPath(string path) => path.StartsWith("/ext/", StringComparison.Ordinal) || path.ToLowerInvariant() is
-    "/login" or "/login.html" or "/setup" or "/setup.html" or "/style.css" or
+    "/login" or "/login.html" or "/setup" or "/setup.html" or "/style.css" or "/proxy.pac" or
     "/hud.html" or "/hud.js" or "/hud.css" or
     "/app.js" or "/seats.js" or "/i18n.js" or "/ui-messages.js" or "/theme.js" or "/favicon.svg" or "/favicon.ico" or
     "/locales/bg.json" or "/locales/cs.json" or "/locales/de.json" or "/locales/en.json" or

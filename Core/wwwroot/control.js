@@ -1,5 +1,6 @@
-// Control tab: block websites (Windows hosts file) and applications (IFEO) on this PC.
-// Backend: GET /api/block/status, PUT /api/block/sites, PUT /api/block/apps.
+// Control tab: block websites and applications, either on the OpenStreamMS seats only
+// (main desktop unaffected) or on the whole PC.
+// Backend: GET /api/block/status, PUT /api/block/sites, PUT /api/block/apps, PUT /api/block/scope.
 (function () {
   'use strict';
 
@@ -36,7 +37,7 @@
     return b;
   }
 
-  function makeRow(name, sub, actionLabel, actionCls, actionFn, extra) {
+  function makeRow(name, sub, actionLabel, actionCls, actionFn) {
     const row = document.createElement('div');
     row.className = 'ctrl-row';
     const main = document.createElement('span');
@@ -50,14 +51,39 @@
     main.appendChild(n);
     main.appendChild(s);
     row.appendChild(main);
-    if (extra) row.appendChild(extra);
     row.appendChild(rowButton(actionLabel, actionCls, actionFn));
     return row;
   }
 
+  function isSeatsScope() { return !ctrlState || ctrlState.scope !== 'all'; }
+
   function renderControl() {
     const s = ctrlState;
     if (!s) return;
+
+    // ── Scope (seats only / whole PC) ──
+    const seats = isSeatsScope();
+    const bSeats = el('ctrl-scope-seats');
+    const bAll = el('ctrl-scope-all');
+    if (bSeats) {
+      bSeats.classList.toggle('active', seats);
+      bSeats.setAttribute('aria-pressed', seats ? 'true' : 'false');
+    }
+    if (bAll) {
+      bAll.classList.toggle('active', !seats);
+      bAll.setAttribute('aria-pressed', !seats ? 'true' : 'false');
+    }
+    const scopeStatus = el('ctrl-scope-status');
+    if (scopeStatus) {
+      if (seats) {
+        const users = s.seatUsers || [];
+        scopeStatus.textContent = users.length
+          ? 'Applied only on OpenStreamMS seats: ' + users.join(', ') + '. The main desktop is not affected.'
+          : 'No seat with its own Windows user is configured, so seat-only blocking has no effect yet.';
+      } else {
+        scopeStatus.textContent = 'Applied on the whole PC: the main desktop and every seat.';
+      }
+    }
 
     const enabled = el('ctrl-enabled');
     if (enabled) enabled.checked = !!s.sitesEnabled;
@@ -75,13 +101,19 @@
       } else {
         domains.forEach(d => sites.appendChild(makeRow(
           d,
-          'blocks ' + d + ' and www.' + d,
+          seats ? 'blocked in seat browsers (system proxy)' : 'blocked via hosts file · all sessions',
           'Unblock', 'btn-danger',
           () => ctrlRemoveSite(d)
         )));
       }
       const note = el('ctrl-hosts-note');
-      if (note) note.textContent = s.hostsPath ? 'Windows hosts file: ' + s.hostsPath + (s.sitesEnabled ? '' : ' · website blocking is paused') : '';
+      if (note) {
+        if (seats) {
+          note.textContent = 'Seat-only mode: blocks via the Windows proxy (PAC) for the seat account(s). The main PC opens these sites normally. Apps that ignore the system proxy (some games or command-line tools) may still reach them.';
+        } else {
+          note.textContent = 'Windows hosts file: ' + (s.hostsPath || '') + (s.sitesEnabled ? '' : ' · website blocking is paused');
+        }
+      }
     }
 
     // ── Apps ──
@@ -97,11 +129,18 @@
       } else {
         list.forEach(a => apps.appendChild(makeRow(
           a,
-          'blocked from running on this PC',
+          seats ? 'blocked from running on seats' : 'blocked from running on this PC',
           'Unblock', 'btn-danger',
           () => ctrlRemoveApp(a)
         )));
       }
+    }
+
+    const appsNote = el('ctrl-apps-note');
+    if (appsNote) {
+      appsNote.textContent = seats
+        ? 'Seat-only mode: launching this program inside a seat shows a short notice instead, and copies already open in a seat are closed. It still opens normally on the main desktop. Works by executable name; core Windows processes cannot be blocked.'
+        : 'Whole-PC mode: launching this program anywhere (main desktop and seats) shows a short notice instead, and copies already open are closed. Works by executable name; core Windows processes cannot be blocked.';
     }
 
     const presets = el('ctrl-app-presets');
@@ -159,6 +198,18 @@
     return true;
   }
 
+  async function ctrlSetScope(scope) {
+    if (!ctrlState || ctrlState.scope === scope) return;
+    showErr('sites', '');
+    showErr('apps', '');
+    const res = await api('PUT', '/api/block/scope', { scope });
+    if (!res) { toast('Connection error', true); return; }
+    if (!res.ok) { toast(await errText(res), true); return; }
+    ctrlState = await res.json();
+    renderControl();
+    toast(scope === 'all' ? 'Blocking now applies to the whole PC' : 'Blocking now applies to seats only');
+  }
+
   async function ctrlToggleEnabled(on) {
     if (!ctrlState) return;
     const ok = await saveSites(ctrlState.domains || [], !!on);
@@ -209,6 +260,7 @@
   }
 
   window.loadControl = loadControl;
+  window.ctrlSetScope = ctrlSetScope;
   window.ctrlToggleEnabled = ctrlToggleEnabled;
   window.ctrlAddSite = ctrlAddSite;
   window.ctrlRemoveSite = ctrlRemoveSite;
