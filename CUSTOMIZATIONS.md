@@ -87,6 +87,13 @@ A scope selector at the top chooses where the rules apply:
 
 ## Build
 
+`OpenStreamMS.csproj` pins `<Version>2.4.2</Version>` (upstream leaves `2.0.0` locally because CI
+sets the real version from the release tag). Without that, the dashboard thinks the upstream
+2.4.2 release is an update and clicking **Update** runs the official installer, replacing this
+custom `OpenStreamMS.dll`/`wwwroot` with the upstream build — which loses the cursor fix, the
+split-receiver fix and the Control tab. Do not install an upstream update over this fork unless
+you rebuild and redeploy the fork's DLL and `wwwroot` afterwards.
+
 ```powershell
 dotnet publish OpenStreamMS.csproj -c Release -r win-x64 --self-contained true -o publish
 ```
